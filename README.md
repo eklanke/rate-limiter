@@ -517,8 +517,11 @@ external configuration and explicit failure modes. Edwin redirected a real tooli
 assumption: the assistant initially chose shell-only builds after checking Maven;
 Edwin pointed out that Gradle was installed and used in Artikulon. The build was
 then converted to the existing Gradle 8.7/JUnit setup, and its tests and launch were
-verified. See [AI_USAGE.md](AI_USAGE.md) for the actual sequence. No timed challenge
-completion is claimed by these build results.
+verified. See [AI_USAGE.md](AI_USAGE.md) for the actual sequence and attribution
+of user direction versus assistant output. The
+[required on-camera walkthrough beat](docs/CODE_WALKTHROUGH.md#2-required-ai-pushback-example)
+narrates the same Gradle correction. No timed challenge completion is claimed by
+these build results.
 
 Before implementing a new design or changing this one, write one decision
 paragraph in this README naming the chosen approach, two or three alternatives,
@@ -540,6 +543,12 @@ cohort, baseline, observation window, success budget, and response to regression
 before rollout. Rank open constraints by which blocks production first under
 explicit deployment assumptions, and give each a next action. Revisit that order
 when measurements or the deployment model change.
+
+For AI-assisted work, record user constraints, assistant-generated decisions,
+explicit corrections, the scope of any human review, and executed verification
+separately. Identify missing history rather than inferring review from retained
+code. Give every mandatory AI pushback question a required spoken slot in the
+walkthrough with the actual proposal, correction, resulting change, and benefit.
 
 For a team using coding agents, require compile/deterministic tests, independent
 design/diff review, HTTP verification and a human merge decision. AI review is a

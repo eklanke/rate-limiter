@@ -1,7 +1,8 @@
 # Code walkthrough
 
-Start with the design decision, then follow one request through the implementation
-and connect the tests to the motivating workload.
+Start with the design decision, give the required spoken AI pushback answer in
+section 2, then follow one request through the implementation and connect the
+tests to the motivating workload.
 
 ## 1. Decision and incident hypothesis
 
@@ -24,7 +25,35 @@ Retaining fixed windows accepts boundary bursts as a PoC assumption. Explain thi
 before opening the engine: if reset bursts hurt other tenants, the choice needs
 revisiting. No comparative performance result is claimed.
 
-## 2. Follow the request
+## 2. Required AI pushback example
+
+**Required spoken beat, about 20–30 seconds.** Open
+[build.gradle.kts](../build.gradle.kts) and explain the actual correction documented
+in [AI_USAGE.md](../AI_USAGE.md#specific-user-redirection). Suggested narration,
+to deliver in your own words:
+
+> The assistant checked for Maven and settled on a shell-only build. I pushed
+> back because Artikulon already used Gradle and asked it to use the existing
+> tooling. It then inspected that setup and converted the project to a Gradle
+> 8.7 wrapper with JUnit, giving us repeatable build commands and standard test
+> reports.
+
+Point to the application/test setup in `build.gradle.kts` and the pinned version
+in [gradle-wrapper.properties](../gradle/wrapper/gradle-wrapper.properties).
+Cover what the assistant proposed, what you challenged, what changed, and why
+that change suited the team's tooling. Keep this spoken answer in the recording
+when shortening other sections. The quota algorithm stayed the same during the
+build conversion.
+
+Also credit the assistant for generating the quota implementation and Javadoc.
+The detailed locking rationale, inline explanations, and exception documentation
+are assistant output retained in the submission. The
+[direction and authorship record](../AI_USAGE.md#who-directed-and-generated-each-part)
+distinguishes the known user instructions from gaps in the early prompt/review
+history. Describe specific human code review only to the extent it was actually
+performed; the log does not establish a line-by-line review of those comments.
+
+## 3. Follow the request
 
 The application types, nested types, constructors, methods, and all 17 test
 scenarios contain Javadoc. Inline comments explain the admission and integration
@@ -56,7 +85,7 @@ Run the checks and generate the public API documentation:
 Generated Javadoc is at `build/docs/javadoc/index.html`. The source test Javadoc
 explains each scenario; the test report is at `build/reports/tests/test/index.html`.
 
-## 3. Run the curl scenario live
+## 4. Run the curl scenario live
 
 Start screen recording before launching the server. In terminal one, from the
 project root, start a fresh demo instance:
@@ -96,7 +125,7 @@ This live sequence demonstrates HTTP behavior through the running middleware.
 The unit/concurrency tests establish the atomic accounting properties; the live
 demo does not replace them or the incident-load validation below.
 
-## 4. Validate the incident hypothesis
+## 5. Validate the incident hypothesis
 
 The existing 17 tests establish quota and HTTP behavior. They do not simulate
 three hours of sync traffic or measure production capacity. The
@@ -123,7 +152,7 @@ This replay is planned work. The current demo has metadata-only handlers and no
 incident trace or production-cost measurements. Do not present passing unit tests
 as evidence that the original capacity incident has been resolved.
 
-## 5. Confirm the outcome after rollout and prioritize remaining work
+## 6. Confirm the outcome after rollout and prioritize remaining work
 
 For the proposed production rollout, watch **non-sync tenants' p99 successful
 business-request latency during the sync**, using five-minute windows throughout
