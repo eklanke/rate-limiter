@@ -1,4 +1,4 @@
-package com.boostlingo.ratelimit;
+package com.ratelimiter;
 
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;

@@ -1,4 +1,4 @@
-# API rate limiter — working Java proof of concept
+# rate-limiter
 
 This middleware prevents one organization from admitting unlimited requests to
 application handlers. Every business request must pass an organization-wide quota
@@ -12,18 +12,17 @@ The application has no third-party runtime dependencies, database, or external c
 
 | Deliverable | Source |
 | --- | --- |
-| Middleware registered before business handlers | [RateLimitFilter.java](src/main/java/com/boostlingo/ratelimit/RateLimitFilter.java) |
-| Atomic in-memory quota engine | [InMemoryRateLimiter.java](src/main/java/com/boostlingo/ratelimit/InMemoryRateLimiter.java) |
-| Configuration loader and validation | [AppConfig.java](src/main/java/com/boostlingo/ratelimit/AppConfig.java) |
+| Middleware registered before business handlers | [RateLimitFilter.java](src/main/java/com/ratelimiter/RateLimitFilter.java) |
+| Atomic in-memory quota engine | [InMemoryRateLimiter.java](src/main/java/com/ratelimiter/InMemoryRateLimiter.java) |
+| Configuration loader and validation | [AppConfig.java](src/main/java/com/ratelimiter/AppConfig.java) |
 | Standard/premium policies and org overrides | [Default configuration](config/rate-limiter.properties), [small demo configuration](config/demo.properties) |
-| Minimal integration and sample routes | [DemoServer.java](src/main/java/com/boostlingo/ratelimit/DemoServer.java), [Endpoint.java](src/main/java/com/boostlingo/ratelimit/Endpoint.java), [Main.java](src/main/java/com/boostlingo/ratelimit/Main.java) |
-| Automated checks | [17 JUnit tests](src/test/java/com/boostlingo/ratelimit/RateLimiterTests.java) |
+| Minimal integration and sample routes | [DemoServer.java](src/main/java/com/ratelimiter/DemoServer.java), [Endpoint.java](src/main/java/com/ratelimiter/Endpoint.java), [Main.java](src/main/java/com/ratelimiter/Main.java) |
+| Automated checks | [17 JUnit tests](src/test/java/com/ratelimiter/RateLimiterTests.java) |
 | Design, commands, limitations and AI iteration | This README and [AI_USAGE.md](AI_USAGE.md) |
 
 ## Build and run
 
-Extract the submission ZIP, open a terminal in its `boostlingo-rate-limiter`
-directory, and run:
+Open a terminal in the `rate-limiter` directory and run:
 
 ```sh
 ./gradlew clean build
@@ -166,7 +165,7 @@ write routes have separate counters, with the org-wide total limiting their sum.
 
 ## Minimal integration example
 
-The complete runnable integration is [DemoServer.java](src/main/java/com/boostlingo/ratelimit/DemoServer.java).
+The complete runnable integration is [DemoServer.java](src/main/java/com/ratelimiter/DemoServer.java).
 It creates a root HTTP context, installs the filter once, and keeps quota logic
 out of its handler. These are the registration lines inside that constructor:
 
@@ -179,8 +178,8 @@ context.getFilters().add(new RateLimitFilter(config, limiter));
 For a small application using that integration:
 
 ```java
-import com.boostlingo.ratelimit.AppConfig;
-import com.boostlingo.ratelimit.DemoServer;
+import com.ratelimiter.AppConfig;
+import com.ratelimiter.DemoServer;
 import java.nio.file.Path;
 
 public final class MinimalIntegration {
@@ -194,9 +193,9 @@ public final class MinimalIntegration {
 }
 ```
 
-The supplied [Main.java](src/main/java/com/boostlingo/ratelimit/Main.java) already
+The supplied [Main.java](src/main/java/com/ratelimiter/Main.java) already
 provides this entry point with a configurable file argument. Existing routes are
-declared centrally in [Endpoint.java](src/main/java/com/boostlingo/ratelimit/Endpoint.java).
+declared centrally in [Endpoint.java](src/main/java/com/ratelimiter/Endpoint.java).
 To add another application route, extend that registry/resolver and its handler;
 do not add rate-limiter calls to each route.
 
@@ -314,7 +313,7 @@ team practices, not claimed historical measurements.
 ## Submission
 
 Submit the provided **source ZIP** for the file option. Its top-level
-`boostlingo-rate-limiter/` directory contains the middleware, configuration,
+`rate-limiter/` directory contains the middleware, configuration,
 integration example, sample routes, tests, wrapper and documentation needed to
 rebuild it. Extract before running the commands above.
 

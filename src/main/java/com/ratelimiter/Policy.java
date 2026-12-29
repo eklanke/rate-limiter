@@ -1,4 +1,4 @@
-package com.boostlingo.ratelimit;
+package com.ratelimiter;
 
 /**
  * Immutable request quotas applied within one limiter window.

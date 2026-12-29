@@ -2,7 +2,7 @@ plugins {
     application
 }
 
-group = "com.boostlingo"
+group = "com.ratelimiter"
 version = "0.1.0"
 
 repositories {
@@ -22,7 +22,7 @@ dependencies {
 }
 
 application {
-    mainClass.set("com.boostlingo.ratelimit.Main")
+    mainClass.set("com.ratelimiter.Main")
     applicationDefaultJvmArgs = listOf("--add-modules", "jdk.httpserver")
 }
 

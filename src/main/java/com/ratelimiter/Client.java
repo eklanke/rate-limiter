@@ -1,4 +1,4 @@
-package com.boostlingo.ratelimit;
+package com.ratelimiter;
 
 import java.util.Objects;
 

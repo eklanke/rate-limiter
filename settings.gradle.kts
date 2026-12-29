@@ -1,1 +1,1 @@
-rootProject.name = "boostlingo-rate-limiter"
+rootProject.name = "rate-limiter"
