@@ -41,6 +41,8 @@ decisions. Follow this order through `src/main/java/com/ratelimiter/`:
 
 The central invariant is that both quotas pass and both counters increment, or
 neither counter increments. The engine lock is released before business handling.
+The [request sequence diagram](../README.md#request-sequence-and-lock-scope) shows
+the monitor boundary and both response paths, including serialization after unlock.
 The concurrency helper submits 200 attempts to 16 workers and releases the first
 worker wave through a shared gate. Clock-based scenarios advance injected time
 without sleeps; HTTP scenarios use real ephemeral loopback ports.

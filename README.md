@@ -236,10 +236,46 @@ declared centrally in [Endpoint.java](src/main/java/com/ratelimiter/Endpoint.jav
 To add another application route, extend that registry/resolver and its handler;
 do not add rate-limiter calls to each route.
 
-```text
-Request → demo identity + canonical route → atomic quota decision → business handler
-                                             └─ denial response; handler is skipped
+### Request sequence and lock scope
+
+This sequence shows a valid business request. Public health checks and
+authentication/routing errors return from the filter before calling the limiter.
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant F as RateLimitFilter
+    participant L as InMemoryRateLimiter
+    participant H as Business handler
+
+    C->>F: Business request
+    F->>F: Resolve demo identity and canonical route
+    F->>L: acquire(client, endpoint)
+    rect rgb(235, 240, 245)
+        Note over L: Acquire instance monitor (synchronized)
+        L->>L: Sample monotonic clock and expire old window
+        L->>L: Check capacity, then both quotas if available
+        alt Capacity available and both quotas pass
+            L->>L: Increment both counters and create ALLOWED decision
+        else Quota or state capacity exhausted
+            L->>L: Consume neither quota and create denial decision
+        end
+        Note over L: Release monitor on method exit
+    end
+    L-->>F: Immutable Decision (monitor released)
+    alt Allowed
+        F->>H: chain.doFilter(exchange)
+        H-->>C: Serialize and write 200/201 response
+    else Denied
+        F->>F: Set Retry-After and serialize error details
+        F-->>C: Write 429 (quota) or 503 (capacity), skip handler
+    end
 ```
+
+The shaded region is the lock held by `InMemoryRateLimiter.acquire`. Concurrent
+calls on that limiter wait for the same monitor, so no caller can interleave
+between the quota checks and the two increments. Business handling, response
+serialization, and socket writes all happen after the monitor is released.
 
 ## Quota semantics and error responses
 
