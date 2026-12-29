@@ -176,12 +176,16 @@ There is no recorded pre-implementation comparison or benchmark of token bucket
 and sliding window. The assessment below makes the current reason for retaining
 that choice explicit; it is not a claim that those experiments happened earlier.
 
-The decision is whether to bound sustained tenant traffic in explicit intervals,
-smooth admission over time, or enforce a ceiling over every rolling interval.
-For this PoC, the selected contract is a hard request count per configured,
-process-aligned interval, with atomic organization and endpoint admission,
-bounded state, and deterministic verification. Accepting boundary bursts is a
-design assumption that still needs checking against the sync incident.
+We retain fixed windows for this PoC because the immediate goal is to cap a
+backlogged sync tenant's admissions per configured interval while keeping the
+joint organization/endpoint decision easy to inspect and verify. Token bucket
+loses for this scope because its independent burst capacity and refill rate need
+a burst policy that has not been specified; substituting it would change the
+quota contract. Exact sliding window loses because a ceiling over every rolling
+interval has not been required for this PoC, so retaining and expiring admission
+timestamps for both scopes adds state management without a demonstrated need.
+Fixed windows accept reset-boundary bursts; if the incident replay shows those
+bursts harm other tenants, that evidence overrides this simplicity preference.
 
 | Candidate | Benefit for the sync workload | Reason to retain or set aside for this PoC |
 | --- | --- | --- |
@@ -403,6 +407,13 @@ Edwin pointed out that Gradle was installed and used in Artikulon. The build was
 then converted to the existing Gradle 8.7/JUnit setup, and its tests and launch were
 verified. See [AI_USAGE.md](AI_USAGE.md) for the actual sequence. No timed challenge
 completion is claimed by these build results.
+
+Before implementing a new design or changing this one, write one decision
+paragraph in this README naming the chosen approach, two or three alternatives,
+and the specific reason each alternative loses for the problem's requirements
+and constraints. State the accepted trade-off and what evidence would change the
+choice. Review that paragraph before coding, even when choosing the simplest
+option, and update it if the requirements change.
 
 For a team using coding agents, require compile/deterministic tests, independent
 design/diff review, HTTP verification and a human merge decision. AI review is a
