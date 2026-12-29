@@ -63,3 +63,21 @@ example, route table, integration snippet and portable reviewer commands. The
 submission uses an explicit source-file list, excluding local build caches, IDE
 metadata and unrelated nested project scaffolds. No remote submission, repository
 publication, video, PR or deployment was performed in this session.
+
+## Documentation review — December 29, 2026
+
+Review feedback identified two evidence gaps: the algorithm alternatives appeared
+only as future migration options, and the verification results did not specify how
+to check the three-hour sync incident. The README now places an explicit algorithm
+comparison before integration and includes a workload, control, measurement, and
+acceptance plan for incident validation. A tracked code walkthrough links the
+decision to the request path, existing tests, and proposed replay.
+
+The retained record starts with fixed windows; no earlier comparison or benchmark
+of token bucket and sliding window is recorded. The new comparison documents the
+current rationale for retaining fixed windows and the evidence that would cause
+that choice to change. It does not rewrite the implementation history. No incident
+trace replay, three-hour load test, or comparative algorithm benchmark was run as
+part of this documentation update. The proposed simulation, load scenarios, and
+service budgets are future validation work, not additional passing tests or
+measured production results.

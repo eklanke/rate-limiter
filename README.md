@@ -5,6 +5,12 @@ application handlers. Every business request must pass an organization-wide quot
 and an organization + HTTP method + endpoint quota. Writes have stricter defaults
 than reads. Limiter state is entirely in memory.
 
+The motivating scenario was one client's sync consuming 40% of API capacity for
+three hours and affecting other clients. The design aims to bound that client's
+admitted work while preserving service for other organizations. Request quotas
+alone do not establish a CPU or database capacity share; that needs the incident
+validation described below.
+
 **Stack:** Java 17, Gradle 8.7 wrapper, JDK HTTP server/Filter, JUnit Jupiter 5.10.2.
 The application has no third-party runtime dependencies, database, or external cache.
 
@@ -18,7 +24,7 @@ The application has no third-party runtime dependencies, database, or external c
 | Standard/premium policies and org overrides | [Default configuration](config/rate-limiter.properties), [small demo configuration](config/demo.properties) |
 | Minimal integration and sample routes | [DemoServer.java](src/main/java/com/ratelimiter/DemoServer.java), [Endpoint.java](src/main/java/com/ratelimiter/Endpoint.java), [Main.java](src/main/java/com/ratelimiter/Main.java) |
 | Automated checks | [17 JUnit tests](src/test/java/com/ratelimiter/RateLimiterTests.java) |
-| Design, commands, limitations and AI iteration | This README and [AI_USAGE.md](AI_USAGE.md) |
+| Design, commands, limitations and AI iteration | This README, [code walkthrough](docs/CODE_WALKTHROUGH.md), and [AI_USAGE.md](AI_USAGE.md) |
 
 ## Build and run
 
@@ -163,6 +169,33 @@ Its per-endpoint limits still inherit read=100 and write=20. Endpoint quotas app
 per organization; they are not global pools shared by different clients. Separate
 write routes have separate counters, with the org-wide total limiting their sum.
 
+## Algorithm decision: why fixed windows here?
+
+Fixed windows were the starting point in the retained implementation record.
+There is no recorded pre-implementation comparison or benchmark of token bucket
+and sliding window. The assessment below makes the current reason for retaining
+that choice explicit; it is not a claim that those experiments happened earlier.
+
+The decision is whether to bound sustained tenant traffic in explicit intervals,
+smooth admission over time, or enforce a ceiling over every rolling interval.
+For this PoC, the selected contract is a hard request count per configured,
+process-aligned interval, with atomic organization and endpoint admission,
+bounded state, and deterministic verification. Accepting boundary bursts is a
+design assumption that still needs checking against the sync incident.
+
+| Candidate | Benefit for the sync workload | Reason to retain or set aside for this PoC |
+| --- | --- | --- |
+| Fixed window — selected | Bounds sustained admissions with counters for one interval; the two quotas and reset behavior are easy to inspect and test. | Matches the selected interval-count contract with small state and timing logic. Accepts nearly two intervals' allowance around a boundary, so it cannot promise smooth load or protection over every rolling minute. |
+| Token bucket | A refill rate can constrain sustained sync traffic while a separate bucket capacity controls bursts. It also supports constant state per quota. | Requires specifying both refill rate and burst capacity, changing the current interval-reset contract and retry calculation. With capacity 100 and refill 100/minute, an initially full bucket can admit almost 200 requests in the first minute. Set aside here because no independent burst allowance was specified, not because it needs a database or is inherently too expensive. |
+| Sliding window | An exact rolling window can enforce at most 100 admissions in any 60 seconds, removing the fixed-boundary double allowance. | An exact event log retains and expires admitted timestamps for both scopes; a weighted two-counter approximation uses less state but does not provide that exact guarantee. Both change the current semantics. Set aside because a rolling ceiling was not part of the selected PoC contract; it would be preferable if incident validation shows boundary bursts violate service budgets. |
+
+This is a scope and semantics choice, not a measured performance win. All three
+can run in memory and must preserve the same joint check-and-consume invariant.
+If the replay shows reset bursts or synchronized retries harm other tenants,
+revisit token bucket with an explicit burst budget or an exact sliding window.
+If expensive requests exhaust CPU/DB capacity even within quota, add cost or
+concurrency controls; changing the time-window algorithm alone will not fix that.
+
 ## Minimal integration example
 
 The complete runnable integration is [DemoServer.java](src/main/java/com/ratelimiter/DemoServer.java).
@@ -267,6 +300,75 @@ Validated December 22, 2026 with Java 17.0.12 and Gradle 8.7:
 JUnit assertions fail the build; Gradle produces an HTML/XML report. HTTP checks
 require permission to bind ephemeral loopback ports. Generated reports are not
 included in the source ZIP and are recreated by `./gradlew test`.
+
+### Planned validation against the three-hour sync incident
+
+**Status:** the checks above establish admission correctness. No production
+incident trace, three-hour load replay, or production capacity measurement has
+been run for this submission. The demo handlers return metadata without real
+database work, so their throughput cannot establish that the incident is solved.
+The following is the validation plan before accepting the design for that use.
+
+1. **Define the workload and budgets.** Obtain a sanitized trace with relative
+   timestamps, anonymous organization IDs, method/route, concurrency, retries,
+   and endpoint cost/latency where available. Preserve the noisy tenant's mix
+   and timing alongside normal tenants, including standard, premium, and custom
+   policies. If no trace is available, use a reproducible synthetic workload with
+   a recorded seed, arrival rates, read/write mix, concurrency, and retry policy.
+   Calibrate that mix against a representative service: 40% of API capacity does
+   not imply 40% of request count. Until calibrated, label it a sync approximation.
+2. **Check the entire duration deterministically.** Drive the limiter with an
+   injected clock through 180 complete 60-second windows, including mixed routes,
+   a constantly backlogged sync organization, and normal traffic below quota.
+   Assert both ceilings in every window, no partial charging on denial, positive
+   retry delays, and independent quotas for other organizations. For an aligned
+   three-hour interval under the default standard policy, admissions cannot
+   exceed 18,000 total or 3,600 for any one write method/template. These counts
+   include admitted retries. For a replay that starts between boundaries, count
+   each intersected window instead of assuming exactly 180. This proposed
+   simulation checks long-duration quota accounting quickly; it cannot measure
+   real latency or resource saturation.
+3. **Replay at real time against representative handler costs.** In an isolated
+   environment, run 15 minutes of normal traffic, three hours with the sync
+   traffic added, then 15 minutes of recovery. Compare a normal-traffic baseline,
+   a sync run with admission disabled in the harness, and the same sync run with
+   the limiter enabled, using the same resources, workload, and starting data.
+   Generate arrivals independently of response completion so a slow service
+   cannot silently reduce the offered load. Record generator lag and dropped
+   attempts; repeat runs to distinguish a consistent result from noise.
+4. **Exercise the failure shapes as well as steady traffic.** Concentrate a full
+   allowance immediately before and after a reset; test many clients retrying
+   together at `Retry-After`, clients adding jitter, and clients ignoring it.
+   Include mixed expensive writes, an idle sync resuming in a burst, and traffic
+   that moves between routes but remains subject to the organization total.
+   Use separate restart and multi-replica runs to expose the documented loss of
+   quota continuity; the current design is not expected to pass a global quota
+   requirement across those events.
+
+Collect offered, admitted, denied, completed, and failed requests by organization
+and route in the test harness; separate 429 from 503 and downstream errors. Measure
+other tenants' p50/p95/p99 end-to-end latency, throughput and timeouts, handler
+invocations after denial, CPU, heap/GC, decision latency/lock contention, worker
+queue depth, and database utilization/waits. Track sync backlog, retry volume,
+completed logical work, and completion time so a lower admission rate cannot hide
+a sync that never catches up. Retrying a write is not proof of exactly-once work;
+use the real application's idempotency behavior in the representative harness.
+
+Pass/fail criteria must be recorded before running:
+
+| Question | Acceptance criterion |
+| --- | --- |
+| Are both quotas correct for the full sync? | Zero organization or endpoint quota overruns in any aligned window; zero business-handler calls for requests denied by the filter. Validate the boundary-burst case separately from aligned-window counts. |
+| Do other tenants remain usable? | Under-quota tenants receive no quota denials caused by the sync tenant. Their latency, successful throughput, and non-429 error rate meet agreed service budgets. Proposed starting gates are p99 latency within 10% of the normal-traffic baseline, at least 99% of its successful throughput for the same offered workload, and non-429 errors/timeouts at or below 0.1%; these are validation proposals, not supplied SLOs or achieved results. |
+| Is the service stable for three hours? | CPU, DB waits, queue depth, and heap stay within recorded operational budgets, without a growing queue or retained-state trend after warm-up. Set numerical resource ceilings from the representative environment before the run. |
+| Is the sync still operationally useful? | Completed logical work and backlog meet an agreed sync deadline. Compare required work with quota capacity first: more than 18,000 required admissions exceed one default standard organization's capacity for 180 aligned windows, even before accounting for other calls or retries. |
+
+Retain the workload/seed, configuration, revision, resource limits, per-window
+counts, time-series measurements, and pass/fail report. If boundary or retry
+bursts break the budgets, compare smoother admission under the same workload and
+long-run allowance with an explicit burst/rolling-window contract. If in-quota
+work is still too costly, assess cost/concurrency limits. Until those checks pass,
+this PoC demonstrates quota enforcement, not resolution of the capacity incident.
 
 ## Known limitations and the infrastructure migration
 
