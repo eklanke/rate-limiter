@@ -448,20 +448,58 @@ long-run allowance with an explicit burst/rolling-window contract. If in-quota
 work is still too costly, assess cost/concurrency limits. Until those checks pass,
 this PoC demonstrates quota enforcement, not resolution of the capacity incident.
 
+### Post-deployment confirmation of the incident fix
+
+The primary outcome metric is **p99 successful business-request latency for
+non-sync tenants during a sync**, compared with a baseline matched for route mix
+and offered load. Watch five-minute windows throughout the first representative
+three-hour sync after a canary rollout, then subsequent syncs. Use the same
+measurement point and fixed tenant cohort before and after deployment. This is a
+proposed production check; instrumentation and rollout remain unimplemented here.
+
+Use the proposed replay budgets as provisional rollout gates: p99 at most 1.10
+times baseline, at least 99% of baseline successful throughput at the same offered
+load, and non-429 errors/timeouts at or below 0.1% for the non-sync cohort. Agree
+the final service budgets before rollout. Track offered traffic and require no
+sync-induced quota denials for below-quota non-sync tenants, so rejecting their
+requests cannot masquerade as a latency improvement.
+Pause expansion and investigate if a budget is breached in two consecutive
+five-minute windows; severe service-budget violations trigger immediate rollback
+or traffic containment under the service's incident procedure. Removing the
+limiter can restore the original overload, so retain upstream sync throttling
+when rolling back.
+
+Correlate the outcome with the sync tenant's attributed CPU/DB work, overall
+resource saturation, and its backlog/completion time. The original 40% capacity
+claim needs resource attribution; request-count share cannot establish it.
+Treat 429 counts as evidence that admission is active, and use other tenants'
+latency, throughput, and errors to judge whether the incident pattern is resolved.
+Use bounded sync/non-sync cohorts and canonical routes for metric labels; use
+logs or sampled traces to investigate individual tenants. Keep the baseline,
+rollout revision, dashboards, and complete sync observation window with the
+incident follow-up, including any failed gates and the resulting action.
+
 ## Known limitations and the infrastructure migration
 
-| Constraint | What breaks / next step |
-| --- | --- |
-| Process restart | Counters and window origin reset, granting fresh quota. Config-change restarts have the same effect. |
-| Horizontal scaling | Each process grants its own allowance. N replicas can admit roughly N times the intended quota, with differing origins. Sticky routing does not fix failover or rescaling. |
-| Fixed-window boundaries | Nearly two windows' allowance can arrive close to a boundary. Use a token bucket or sliding-window design when smoothing is required. |
-| Memory and contention | Org state is capped and keys use eight finite method/templates. Expired state is cleared under a coarse global lock. New orgs receive 503 at capacity; active entries are not evicted. The lock serializes admission work. |
-| Unequal request cost | Counts do not measure CPU, DB work or simultaneous expensive requests. Use cost-aware quotas, concurrency limits, queues/backpressure and saturation monitoring as appropriate. |
-| Network/auth load | Health, invalid/denied requests, parsing and slow connections still cost resources. This is not complete edge/DDoS protection or a production authentication system. |
+Production work is ranked below for a customer-facing API with multiple
+replicas, routine deploys/restarts, and the motivating bulk-sync workload. The
+order reflects what would block that deployment first. Re-rank for a different
+topology or when load evidence exposes an earlier bottleneck; the lower-ranked
+items still need explicit validation before general rollout.
 
-The demo uses a fixed worker pool, bounded 128-task queue, caller-runs backpressure
-and socket backlog 64. It has no TLS, persistence or full observability. Replace
-public demo-key identity with trusted authenticated tenant context for integration.
+| Priority | Constraint and production impact | Required next step |
+| --- | --- | --- |
+| 1 — trusted entry | Public demo keys are the identity boundary, and this server has no TLS. Organization quotas require a trustworthy tenant identity. | Integrate production authentication and server-selected tenant/policy context, terminate TLS at the approved ingress, and verify that clients cannot choose another tenant or tier before accepting customer traffic. |
+| 2 — global correctness | Replica-local state multiplies allowances by replica count. Restarting any instance resets its counters and window origin, granting fresh quota during routine deploys or failures. | Move the joint check-and-consume to shared atomic state or a central limiter with defined expiry and failure behavior. Verify quotas across replicas, restarts, and store outages before treating them as fleet-wide guarantees. |
+| 3 — incident outcome | Equal counts can hide expensive CPU/DB work or excessive concurrency. The demo has no production telemetry proving that other tenants stay usable during the three-hour sync. | Instrument the outcome metric above, calibrate quotas against representative costs, and pass the incident replay before general rollout. Add cost or concurrency controls if in-quota work still overloads the service; validate the outcome during the canary. |
+| 4 — limiter capacity | State is capped and all decisions share one monitor. An undersized org cap produces 503s; contention and worker queues can become a new bottleneck. | Size for peak active organizations and measure decision latency, lock contention, heap/GC, queue depth, and capacity denials at the expected load. Preserve active quotas when handling capacity pressure. |
+| 5 — unmetered ingress work | Health, invalid/denied requests, parsing, and slow connections consume resources before or outside business quotas. | Validate edge request/concurrency limits, timeouts, and backpressure against rejection floods and slow clients. Promote this work if ingress saturates before admitted business work does. |
+| 6 — burst smoothing | Fixed-window boundaries permit nearly two windows' allowance close together; synchronized retries can amplify the burst. | Retain this behavior only if boundary/retry tests meet the service budgets. Promote smoothing work if they fail, then choose token bucket with an explicit burst budget or an exact sliding-window contract. |
+
+The demo uses a fixed worker pool, bounded 128-task queue, caller-runs backpressure,
+socket backlog 64, and eight finite method/template keys per organization. Expired
+state is cleared under the monitor; active entries are never evicted to grant
+fresh quota. These bounds need the capacity checks in priority 4.
 
 With shared infrastructure, move **the joint check-and-consume** to one atomic
 operation in a central limiter or shared store, with bounded TTL and consistent
@@ -496,6 +534,12 @@ response serialization and writes occur. Review the diagram with the code and
 update both together. Here, the diagram beside `InMemoryRateLimiter.acquire`
 shows the local invariant, and the [request sequence](#request-sequence-and-lock-scope)
 shows its interaction with the filter and handler.
+
+For an incident-driven fix, name the post-deployment outcome metric, affected
+cohort, baseline, observation window, success budget, and response to regression
+before rollout. Rank open constraints by which blocks production first under
+explicit deployment assumptions, and give each a next action. Revisit that order
+when measurements or the deployment model change.
 
 For a team using coding agents, require compile/deterministic tests, independent
 design/diff review, HTTP verification and a human merge decision. AI review is a

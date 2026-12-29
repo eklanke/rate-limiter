@@ -122,3 +122,30 @@ defines that next step:
 This replay is planned work. The current demo has metadata-only handlers and no
 incident trace or production-cost measurements. Do not present passing unit tests
 as evidence that the original capacity incident has been resolved.
+
+## 5. Confirm the outcome after rollout and prioritize remaining work
+
+For the proposed production rollout, watch **non-sync tenants' p99 successful
+business-request latency during the sync**, using five-minute windows throughout
+a full three-hour sync and a baseline matched for route mix and offered load.
+Pair it with successful throughput, errors/timeouts, offered traffic, and quota
+denials so dropped requests cannot hide a regression. Correlate with attributed
+sync CPU/DB work and backlog/completion time. The
+[post-deployment plan](../README.md#post-deployment-confirmation-of-the-incident-fix)
+defines provisional budgets and the response to a failed gate; instrumentation
+and rollout are future work.
+
+Explain the [production priorities](../README.md#known-limitations-and-the-infrastructure-migration)
+in order for the assumed customer-facing, multi-replica deployment:
+
+1. Establish trusted tenant identity and TLS before accepting customer traffic.
+2. Make quotas atomic across replicas and durable across routine restarts.
+3. Prove incident protection with representative costs, telemetry, and the replay.
+4. Validate limiter state capacity, contention, and queue behavior at peak load.
+5. Verify edge protection for unmetered requests and slow connections.
+6. Add burst smoothing if boundary/retry measurements violate service budgets.
+
+The ordering makes the next action explicit. Promote a lower item when measured
+load reveals it as the first blocker, and re-rank if the deployment assumptions
+change. The curl demo and passing tests are admission evidence; the production
+outcome metric establishes whether other tenants remain usable during the sync.
