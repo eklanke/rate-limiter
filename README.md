@@ -199,6 +199,29 @@ Its per-endpoint limits still inherit read=100 and write=20. Endpoint quotas app
 per organization; they are not global pools shared by different clients. Separate
 write routes have separate counters, with the org-wide total limiting their sum.
 
+### How demo.properties is used
+
+The [annotated demo configuration](config/demo.properties) explains every setting
+beside its value. Select it explicitly with
+`./gradlew run --args='config/demo.properties'`; `Main` passes that path to
+`AppConfig.load`. The loader reads this file once, validates it, and constructs
+the server configuration, policies, and API-key lookup. It loads this file on its
+own; it does not merge it with `config/rate-limiter.properties`. A plain
+`./gradlew run` selects `config/rate-limiter.properties` instead.
+
+| Properties | Consumer | Use in the demo |
+| --- | --- | --- |
+| `server.host`, `server.port`, `server.threads` | `DemoServer` | Bind to `127.0.0.1:8080` with eight workers sharing one limiter. |
+| `window.seconds`, `max.active.orgs` | `InMemoryRateLimiter`; the filter also uses the window in 429 details | Use common 10-second quota windows and track at most 1000 organizations per window. |
+| `policy.standard.*`, `policy.premium.*` | `AppConfig` creates `Policy` values | Set standard total/read/write limits to 5/5/2 and premium to 10/10/4. Read/write limits apply to each method/template; the total spans them all. |
+| `org.<id>.policy`, `org.<id>.api-key` | `AppConfig` creates the client lookup; `RateLimitFilter` resolves each request | Map `X-API-Key: demo-standard` to acme/standard and `demo-premium` to globex/premium, with independent organization counters. |
+
+These values produce the [curl scenario](scripts/demo.sh): acme gets two
+successful writes, an endpoint 429, three successful reads, then an org 429;
+globex's requests still pass. Restart after changing properties. If you change
+quotas, update the script's expected responses; if you change the port, pass its
+matching base URL to the script.
+
 ## Algorithm decision: why fixed windows here?
 
 Fixed windows were the starting point in the retained implementation record.
