@@ -118,6 +118,18 @@ public final class InMemoryRateLimiter {
      * <p>An admitted request remains charged even if its handler later fails. This method
      * has no refund operation and never runs business handlers or writes responses under its lock.
      *
+     * <p>Ordering for normal decision paths:
+     * <pre>{@code
+     * caller -> acquire this monitor
+     *           sample clock -> expire state -> check state capacity
+     *             state available   -> check BOTH quotas -> consume BOTH or NEITHER
+     *             state unavailable -> consume NEITHER
+     *           create Decision -> release monitor on method exit
+     * caller <- Decision (monitor released)
+     *        -> allowed: handler -> serialize/write success
+     *        -> denied: serialize/write error (handler skipped)
+     * }</pre>
+     *
      * @param client trusted organization identity and effective policy
      * @param endpoint registered method/template pair
      * @return a decision with both counters consumed on admission, or neither on denial

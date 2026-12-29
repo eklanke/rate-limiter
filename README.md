@@ -489,6 +489,14 @@ and constraints. State the accepted trade-off and what evidence would change the
 choice. Review that paragraph before coding, even when choosing the simplest
 option, and update it if the requirements change.
 
+When correctness depends on ordering, sketch a small diagram beside the
+responsible code before changing it. Mark lock acquisition and release, the
+checks and state updates that must stay atomic, and when side effects such as
+response serialization and writes occur. Review the diagram with the code and
+update both together. Here, the diagram beside `InMemoryRateLimiter.acquire`
+shows the local invariant, and the [request sequence](#request-sequence-and-lock-scope)
+shows its interaction with the filter and handler.
+
 For a team using coding agents, require compile/deterministic tests, independent
 design/diff review, HTTP verification and a human merge decision. AI review is a
 source of findings, not proof. Track accepted changes, rework/retries, review rounds,
