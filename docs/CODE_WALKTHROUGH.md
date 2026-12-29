@@ -56,7 +56,47 @@ Run the checks and generate the public API documentation:
 Generated Javadoc is at `build/docs/javadoc/index.html`. The source test Javadoc
 explains each scenario; the test report is at `build/reports/tests/test/index.html`.
 
-## 3. Validate the incident hypothesis
+## 3. Run the curl scenario live
+
+Start screen recording before launching the server. In terminal one, from the
+project root, start a fresh demo instance:
+
+```sh
+./gradlew run --args='config/demo.properties'
+```
+
+As soon as the server prints `Listening`, run the
+[curl demo](../scripts/demo.sh) in terminal two from the project root:
+
+```sh
+./scripts/demo.sh
+```
+
+Let the script finish before explaining its output so the requests stay within
+the same 10-second window. It prints each curl command, the actual HTTP headers
+and body, and a PASS only when the expected status and denial headers match.
+Point to these results on camera:
+
+1. Standard POST requests return **201, 201, 429**. The third response identifies
+   the `endpoint` scope and has a positive `Retry-After`.
+2. Three standard GET requests still return **200**, showing the rejected write
+   did not consume organization quota. The fourth GET returns **429** with `org`
+   scope because five requests have now been admitted for that organization.
+3. Premium GET and PUT requests return **200**, showing another organization is
+   unaffected and the item route is integrated.
+
+The script exits nonzero on a mismatch or connection failure. Use
+`./scripts/demo.sh http://127.0.0.1:18080` if the demo server uses another port.
+For another take, restart the server and run promptly after `Listening`; do not
+send other requests with the demo keys during the sequence. If a window reset
+interrupts the demonstration, repeat it rather than interpreting the changed
+counts as the intended result.
+
+This live sequence demonstrates HTTP behavior through the running middleware.
+The unit/concurrency tests establish the atomic accounting properties; the live
+demo does not replace them or the incident-load validation below.
+
+## 4. Validate the incident hypothesis
 
 The existing 17 tests establish quota and HTTP behavior. They do not simulate
 three hours of sync traffic or measure production capacity. The

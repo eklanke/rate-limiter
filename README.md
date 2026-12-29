@@ -23,6 +23,7 @@ The application has no third-party runtime dependencies, database, or external c
 | Configuration loader and validation | [AppConfig.java](src/main/java/com/ratelimiter/AppConfig.java) |
 | Standard/premium policies and org overrides | [Default configuration](config/rate-limiter.properties), [small demo configuration](config/demo.properties) |
 | Minimal integration and sample routes | [DemoServer.java](src/main/java/com/ratelimiter/DemoServer.java), [Endpoint.java](src/main/java/com/ratelimiter/Endpoint.java), [Main.java](src/main/java/com/ratelimiter/Main.java) |
+| Live HTTP demonstration | [Executable curl scenario](scripts/demo.sh) |
 | Automated checks | [17 JUnit tests](src/test/java/com/ratelimiter/RateLimiterTests.java) |
 | Design, commands, limitations and AI iteration | This README, [code walkthrough](docs/CODE_WALKTHROUGH.md), and [AI_USAGE.md](AI_USAGE.md) |
 
@@ -84,7 +85,36 @@ Individual IDs and query strings never create new buckets.
 
 With `config/demo.properties`, standard has **5 total requests**, **5 per read
 endpoint**, and **2 per write endpoint** per 10-second window. Premium has 10/10/4.
-In a second terminal, execute this block promptly after starting the server:
+
+For the live demo, we use a POSIX shell script around `curl` so the terminal
+shows real responses and checks each result. Pasted commands alone leave result
+checking manual; a Python or `jq` driver adds a dependency without improving this
+fixed sequence. Server startup remains explicit in a separate terminal so the
+recording shows both the running application and the client requests.
+
+Start a fresh server with `./gradlew run --args='config/demo.properties'`. After
+its `Listening` message, run the executable [curl demo](scripts/demo.sh) promptly
+in a second terminal with `curl` installed:
+
+```sh
+./scripts/demo.sh
+# Optional: point at the same demo configuration on a different host/port.
+./scripts/demo.sh http://127.0.0.1:18080
+```
+
+The script prints the commands, response headers/bodies, and a PASS for each
+expected result. It checks `201 → 201 → 429` for standard writes, then
+`200 → 200 → 200 → 429` for standard reads, plus successful premium GET and PUT
+requests. The 429 checks verify the exhausted scope and a positive `Retry-After`.
+A failed request or assertion exits nonzero. The initial health check consumes no
+quota. Run only one invocation per fresh window, without other traffic using the
+demo keys; the two example invocations above are alternatives.
+
+For a recording, begin capture before starting the server, run the script as soon
+as it is ready, then explain the captured output after the sequence finishes.
+The same requests are shown below for manual use. Use either the script or the
+manual block on a fresh server; running both back-to-back consumes the same quota.
+Execute the manual block promptly after starting the server:
 
 ```sh
 # First two writes return 201; the third returns endpoint 429 + Retry-After.
@@ -336,6 +366,14 @@ Validated December 22, 2026 with Java 17.0.12 and Gradle 8.7:
   normalization, identity/tier spoofing, 429/Retry-After, HEAD, 401, 404/405 and 503.
 * A Gradle launch/HTTP smoke check verified health 200, missing-key 401, writes
   201/201/429, positive Retry-After, valid JSON and an unaffected premium org.
+
+The live curl demo was also verified on December 29, 2026 against a temporary
+loopback server using the demo configuration: standard writes **201/201/429**,
+standard reads **200/200/200/429**, and premium GET/PUT **200/200**. Both 429s had
+the expected scope and positive `Retry-After`. A repeated run with exhausted
+quota and a run against the stopped server both exited nonzero. Shell syntax
+checking (`sh -n scripts/demo.sh`) passed. Both quota-denial paths were observed
+through the running middleware.
 
 JUnit assertions fail the build; Gradle produces an HTML/XML report. HTTP checks
 require permission to bind ephemeral loopback ports. Generated reports are not
